@@ -5,7 +5,7 @@ require(mrf2d)
 
 # 1. SETUP PARAMETERS & SIMULATION
 # -------------------------------------------------------------------
-set.seed(204)
+set.seed(1) # Reprodubility
 
 n_rep = 5   #Number of replications
 # Grid dimensions (Must be less than 5 for exact True Likelihood)
@@ -23,7 +23,7 @@ theta_true <- array(0, dim = c(2, 2, length(interact)))
 theta_true[1, 2, ] <- theta_true[2, 1, ] <- -true_beta
 
 mple_beta <- mle_beta <- numeric(n_rep)
-
+W_ml <- W_pl <- LRt_ml <- LRt_pl <- 0
 for(i in 1:n_rep){
   #Simulate the lattice Z
   Z <- rmrf2d(dims, mrfi = interact, theta = theta_true, cycles = 200)
@@ -36,6 +36,19 @@ for(i in 1:n_rep){
   #True likelihood estimation
   fit_mle <- fit_mle_onepar(Z = Z, mrfi_obj = interact)
   mle_beta[i] <- -fit_mle$phi
+  
+  
+  # How Will We calculate Var Beta??????, after this, the Wald test is done.
+  # Wald Test
+  W_ml <- W_ml + as.integer(Wald_test(beta = mple_beta[i], true_beta = true_beta, Var_beta = var_beta) < 0.05)
+  W_pl <- W_pl + as.interger(Wald_test(beta = mle_beta[i], true_beta = true_beta, Var_beta = var_beta) < 0.05)
+  
+  #Likelihood Ratio Test
+  LRt_ml <- LRt_ml + as.integer(LR_test(-1*fit_mle$log_lik, ml_onepar(Z = Z, mrfi_obj = interact, phi = true_beta)) < 0.05)
+  LRt_pl <- LRt_pl + as.integer(LR_test(fit_pseudolike$value, pl_mrf2d(Z, mrfi = interact, theta = theta_true, log_scale = TRUE)) < 0.05)
+  
+  # Score Test
+  # Need deep the study here
 }
 
 # Count total mismatched adjacent pairs M(z) across all interaction directions
@@ -87,7 +100,6 @@ fit_mle_onepar <- function(Z, mrfi_obj = mrfi(max_norm = 1), optim_m = "BFGS") {
     log_L <- (phi * M_obs) - log(sum(exp(log_weights)))
     return(-log_L)
   }
-  
   # 5. Optimize over phi
   opt <- optim(par = 0.0, fn = neg_log_lik, method = optim_m)
   phi_mle <- opt$par
@@ -104,15 +116,31 @@ fit_mle_onepar <- function(Z, mrfi_obj = mrfi(max_norm = 1), optim_m = "BFGS") {
     mismatches_observed = M_obs,log_lik = -opt$value))
 }
 
+ml_onepar <- function(Z, mrfi_obj = mrfi(max_norm = 1), phi){
+  dims <- dim(Z); n_pixels <- prod(dims)
+  if (n_pixels > 25) stop("Lattice size > 5x5 is too large for ML.")
+  
+  M_obs <- count_mismatches(Z, mrfi_obj)
+  all_states_mat <- as.matrix(expand.grid(rep(list(c(0, 1)), n_pixels)))
+  M_all <- apply(all_states_mat, 1, function(row) {
+    grid_state <- matrix(row, nrow = dims[1], ncol = dims[2])
+    count_mismatches(grid_state, mrfi_obj)
+  })
+  
+  log_weights <- phi * M_all
+  log_L <- (phi * M_obs) - log(sum(exp(log_weights)))
+  return(log_L)
+  }
+
+
 Wald_test <- function(beta, true_beta, Var_beta = var(beta)){
   W <- beta - true_beta/Var_beta
-  p_value = pchisq(p = W, df = 1, lower.tail = FALSE)
-  return(p_value)
+  return(pchisq(q = W, df = 1, lower.tail = FALSE))
 }
 
 LR_test <- function(l_like, l_like_true){
   LR <- 2*(l_like - l_like_true)
-  p_value = pchisq(p = LR, df = 1, lower.tail = FALSE)
-  return(p_value)
+  return(pchisq(q = LR, df = 1, lower.tail = FALSE))
 }
+
 
