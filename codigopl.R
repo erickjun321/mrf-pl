@@ -30,7 +30,9 @@ suppressPackageStartupMessages({  # abre um bloco que silencia as mensagens de c
   library(ggplot2)                # gráficos (já vem instalado como dependência do mrf2d)
 })                                # fim do bloco
 
-MODO_TESTE  <- TRUE   # TRUE = versão rápida (poucas réplicas) só para conferir se tudo roda
+set_theme(theme_bw()) # Setting the same theme for all plots
+
+MODO_TESTE  <- FALSE  # TRUE = versão rápida (poucas réplicas) só para conferir se tudo roda
 SEMENTE     <- 2026    # semente do gerador aleatório (para os resultados serem reprodutíveis)
 N_REPLICAS  <- 1000    # número de campos simulados por cenário (tamanho da simulação de Monte Carlo)
 N_PILOTO    <- 2000    # número de campos simulados sob H0 para calibrar a PL ajustada
@@ -38,13 +40,13 @@ ALFA        <- 0.05    # nível de significância nominal dos testes
 CICLOS      <- 100     # ciclos do amostrador de Gibbs (rmrf2d) usados para gerar cada campo
 LIM         <- 5       # os estimadores são restritos a [-LIM, LIM] (evita -Inf/+Inf em campos degenerados)
 DIMS        <- list(c(4, 4), c(5, 5))          # dimensões (linhas, colunas) dos reticulados; máx. ~25 pixels
-THETA0_VEC  <- c(0, -0.4, -0.8)                # valores de theta sob H0 (0 = independência)
-DELTA_VEC   <- c(-0.4, -0.2, 0, 0.2, 0.4)      # theta verdadeiro = theta0 + delta (delta = 0 mede o TAMANHO do teste)
+THETA0_VEC  <- c(0, -0.4, 0.4)                # valores de theta sob H0 (0 = independência)
+DELTA_VEC   <- c(-0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8)      # theta verdadeiro = theta0 + delta (delta = 0 mede o TAMANHO do teste)
 PASTA_SAIDA <- "resultados_pl_ising"           # pasta onde tabelas e figuras serão salvas
 GRADE_CALIB <- sort(unique(round(c(seq(-1.6, 0.8, by = 0.2), THETA0_VEC), 8)))   # valores de theta onde a PL ajustada é calibrada
 
 if (MODO_TESTE) {      # se o modo teste estiver ligado...
-  N_REPLICAS <- 30     # ...usa poucas réplicas
+  N_REPLICAS <- 100     # ...usa poucas réplicas
   N_PILOTO   <- 100    # ...e um piloto pequeno
 }                      # fim do if
 
@@ -185,7 +187,7 @@ uma_replica <- function(dims, theta0, theta_verd, N, ref) {   # simula 1 campo e
   W_ex  <- (th_ex - theta0)^2 * momentos_S(th_ex, N)[["var"]]   # Wald: (EMV - theta0)^2 * Var_EMV[S] (informação de Fisher)
   SC_ex <- (s_obs - ref$E0)^2 / ref$V0            # Escore: (S - E_theta0[S])^2 / Var_theta0[S]
   
-  # --- (ii) testes com a PL "naive" (trata a PL como se fosse a verossimilhança) ---
+  # --- (ii) testes com a PL "naive"
   th_pl <- mle_pl(z)                              # MPLE (mrf2d::fit_pl)
   pl1   <- pl_mrf2d(z, MRFI, arr(th_pl))          # log PL no MPLE (mrf2d::pl_mrf2d)
   pl0   <- pl_mrf2d(z, MRFI, arr(theta0))         # log PL em theta0 (mrf2d::pl_mrf2d)
@@ -205,7 +207,7 @@ uma_replica <- function(dims, theta0, theta_verd, N, ref) {   # simula 1 campo e
     LR_ex = LR_ex, W_ex = W_ex, SC_ex = SC_ex,    # ...estatísticas dos testes exatos...
     LR_pl = LR_pl, W_pl = W_pl, SC_pl = SC_pl,    # ...estatísticas dos testes com PL naive...
     LR_pla = LR_pla, W_pla = W_pla, SC_pla = SC_pla)  # ...e estatísticas dos testes com PL ajustada
-}                                                 # fim de uma_replica()
+}                                                 
 
 # ============================ 3. CONFERÊNCIAS (SANITY CHECKS) ================
 
@@ -225,7 +227,7 @@ for (th in c(-1, -0.3, 0, 0.5)) {                 # alguns valores de theta
 cat("[OK] log PL, escore e informação em forma fechada batem com pl_mrf2d e derivadas numéricas\n")  # mensagem de sucesso
 
 N_EXATO <- vector("list", length(DIMS))           # lista que guardará N(s) de cada reticulado
-for (k in seq_along(DIMS)) {                      # percorre os reticulados
+for (k in seq_along(DIMS)) {                      
   tempo <- system.time(                           # mede o tempo da enumeração
     N_EXATO[[k]] <- distribuicao_S_exata(DIMS[[k]][1], DIMS[[k]][2]))[["elapsed"]]  # enumera N(s)
   cat(sprintf("[OK] enumeração %dx%d: 2^%d configurações em %.1f s\n",   # mensagem com dimensões e tempo
@@ -325,7 +327,7 @@ rot_tipo  <- c(ex = "Exata", pl = "PL naive", pla = "PL ajustada")        # rót
 
 longo <- do.call(rbind, lapply(COLS_STAT, function(cn) {   # formato "longo": uma linha por réplica e por estatística
   p <- strsplit(cn, "_")[[1]]                     # separa, por exemplo, "W_pl" em "W" e "pl"
-  data.frame(rotulo = res$rotulo, delta = res$delta,        # cenário e delta
+  data.frame(rotulo = res$rotulo, n = res$nc, theta0 = res$theta0, delta = res$delta,        # cenário e delta
              teste = factor(rot_teste[[p[1]]], levels = rot_teste), # nome do teste (fator ordenado); [[ ]] evita vetor nomeado
              tipo  = factor(rot_tipo[[p[2]]], levels = rot_tipo),   # nome do tipo de verossimilhança (fator ordenado)
              stat  = res[[cn]])                   # valor da estatística
@@ -334,30 +336,40 @@ longo <- do.call(rbind, lapply(COLS_STAT, function(cn) {   # formato "longo": um
 # obs.: os acentos dentro dos textos dos gráficos estão escritos como \u00xx (escape Unicode) para não
 # aparecerem quebrados em computadores sem locale UTF-8; nos comentários e no console não há problema.
 # ---- Figura 1: distribuição empírica das estatísticas sob H0 vs qui-quadrado(1) ----
-g1 <- ggplot(longo[longo$delta == 0, ], aes(x = stat, colour = tipo)) +   # apenas réplicas geradas sob H0
+g1 <- ggplot(longo[longo$delta == 0 & longo$n == 4, ], aes(x = stat, colour = tipo)) +   # apenas réplicas geradas sob H0
   stat_ecdf(geom = "step") +                      # função de distribuição empírica de cada estatística
   stat_function(fun = pchisq, args = list(df = 1), xlim = c(0, 8),        # CDF teórica qui-quadrado(1)...
                 colour = "black", linetype = "dashed", inherit.aes = FALSE) +   # ...tracejada em preto
   coord_cartesian(xlim = c(0, 8)) +               # foca no intervalo onde está a maior parte da massa
-  facet_grid(rotulo ~ teste) +                    # linhas = cenário (reticulado | theta0); colunas = teste
+  facet_grid(theta0 ~ teste) +                    # linhas = cenário (reticulado | theta0); colunas = teste
   labs(x = "valor da estat\u00edstica", y = "F(x) emp\u00edrica",                   # rótulos dos eixos
-       colour = "Verossimilhan\u00e7a",             # título da legenda
-       title = "Distribui\u00e7\u00e3o emp\u00edrica sob H0 (tracejado: qui-quadrado com 1 g.l.)") +   # título da figura
-  theme_bw()                                      # tema claro
-ggsave(file.path(PASTA_SAIDA, "fig1_distribuicao_empirica_H0.png"), g1, width = 9, height = 12, dpi = 150)  # salva
+       colour = "Verossimilhan\u00e7a")
+
+ggsave(file.path(PASTA_SAIDA, "fig1_distribuicao_empirica_H0_n4.png"), g1, width = 9, height = 12, dpi = 150)  # salva
+
+g2 <- ggplot(longo[longo$delta == 0 & longo$n == 5, ], aes(x = stat, colour = tipo)) +   # apenas réplicas geradas sob H0
+  stat_ecdf(geom = "step") +                      # função de distribuição empírica de cada estatística
+  stat_function(fun = pchisq, args = list(df = 1), xlim = c(0, 8),        # CDF teórica qui-quadrado(1)...
+                colour = "black", linetype = "dashed", inherit.aes = FALSE) +   # ...tracejada em preto
+  coord_cartesian(xlim = c(0, 8)) +               # foca no intervalo onde está a maior parte da massa
+  facet_grid(theta0 ~ teste) +                    # linhas = cenário (reticulado | theta0); colunas = teste
+  labs(x = "valor da estat\u00edstica", y = "F(x) emp\u00edrica",                   # rótulos dos eixos
+       colour = "Verossimilhan\u00e7a")
+
+ggsave(file.path(PASTA_SAIDA, "fig1_distribuicao_empirica_H0_n5.png"), g2, width = 9, height = 12, dpi = 150)  # salva
 
 # ---- Figura 2: estimativas de theta (EMV exato vs MPLE) quando theta verdadeiro = theta0 ----
 est <- rbind(                                     # junta as estimativas dos dois métodos
-  data.frame(rotulo = h0$rotulo, theta0 = h0$theta0, metodo = "EMV (exata)", est = h0$th_ex),   # EMV exato
-  data.frame(rotulo = h0$rotulo, theta0 = h0$theta0, metodo = "MPLE (PL)",   est = h0$th_pl))   # MPLE
-g2 <- ggplot(est, aes(x = metodo, y = est, fill = metodo)) +   # um boxplot por método
-  geom_boxplot(outlier.size = 0.6, show.legend = FALSE) +      # boxplots das estimativas
-  geom_hline(aes(yintercept = theta0), linetype = "dashed") +  # linha tracejada no valor verdadeiro de theta
+  data.frame(rotulo = h0$rotulo, theta0 = h0$theta0, metodo = "EMV (exata)", est = h0$th_ex), 
+  data.frame(rotulo = h0$rotulo, theta0 = h0$theta0, metodo = "MPLE (PL)",   est = h0$th_pl))   
+g3 <- ggplot(est, aes(x = est, colour = metodo)) +   # um boxplot por método
+  geom_density(show.legend = TRUE) +      # boxplots das estimativas
+  geom_vline(aes(xintercept = theta0), linetype = "dashed") +  # linha tracejada no valor verdadeiro de theta
   facet_wrap(~ rotulo, scales = "free_y") +       # um painel por cenário
-  labs(x = NULL, y = "estimativa de theta",       # rótulos
-       title = "Estimativas pontuais sob H0 (tracejado: valor verdadeiro)") +   # título
-  theme_bw()                                      # tema claro
-ggsave(file.path(PASTA_SAIDA, "fig2_estimativas.png"), g2, width = 9, height = 6, dpi = 150)   # salva
+  labs(x = NULL, y = "estimativa de theta") +
+  theme(legend.key.size = unit(0.2, "cm"), legend.text = element_text(size = 7))
+
+ggsave(file.path(PASTA_SAIDA, "fig2_estimativas.png"), g3, width = 9, height = 6, dpi = 150)   # salva
 
 # ---- Figura 3: curvas de poder (taxa de rejeição vs theta verdadeiro) ----
 pod <- do.call(rbind, lapply(COLS_STAT, function(cn) {     # formato longo da tabela de taxas de rejeição
@@ -369,15 +381,14 @@ pod <- do.call(rbind, lapply(COLS_STAT, function(cn) {     # formato longo da ta
              tipo  = factor(rot_tipo[[p[2]]], levels = rot_tipo),        # tipo de verossimilhança
              taxa  = tab_rej[[cn]])               # taxa de rejeição
 }))                                               # fim do lapply / rbind
-g3 <- ggplot(pod, aes(x = delta, y = taxa, colour = teste)) +        # curva de poder de cada teste (x = afastamento)
+g4 <- ggplot(pod, aes(x = delta, y = taxa, colour = teste)) +        # curva de poder de cada teste (x = afastamento)
   geom_line() + geom_point(size = 1) +            # linhas com pontos
   geom_hline(yintercept = ALFA, linetype = "dashed") +      # nível nominal
   geom_vline(xintercept = 0, linetype = "dotted") +             # delta = 0 corresponde a H0 verdadeira
   facet_grid(rotulo ~ tipo) +                     # linhas = cenário; colunas = tipo de verossimilhança
-  labs(x = "afastamento delta = theta verdadeiro - theta0", y = "taxa de rejei\u00e7\u00e3o de H0", colour = "Teste",   # rótulos
-       title = "Tamanho e poder emp\u00edricos (tracejado: n\u00edvel nominal)") +         # título
-  theme_bw()                                      # tema claro
-ggsave(file.path(PASTA_SAIDA, "fig3_poder.png"), g3, width = 9, height = 12, dpi = 150)   # salva
+  labs(x = "afastamento delta = theta verdadeiro - theta0", y = "taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
+       
+ggsave(file.path(PASTA_SAIDA, "fig3_poder.png"), g4, width = 9, height = 12, dpi = 150)   # salva
 
 cat("\nPronto! Arquivos salvos em:", normalizePath(PASTA_SAIDA), "\n")   # mensagem final com o caminho da pasta
 
