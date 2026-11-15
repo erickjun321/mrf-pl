@@ -27,9 +27,10 @@
 suppressPackageStartupMessages({  # abre um bloco que silencia as mensagens de carregamento
   library(mrf2d)                  # pacote da referência [1]: mrfi(), rmrf2d(), fit_pl(), pl_mrf2d(), smr_stat()
   library(ggplot2)                # gráficos (já vem instalado como dependência do mrf2d)
+  library(latex2exp)              # expressões latex nos gráficos
 })                                # fim do bloco
 
-set_theme(theme_bw()) # Setting the same theme for all plots
+set_theme(theme_bw(base_size = 14)) # Setting the same theme for all plots
 
 MODO_TESTE  <- FALSE  # TRUE = versão rápida (poucas réplicas) só para conferir se tudo roda
 SEMENTE     <- 1    # semente do gerador aleatório (para os resultados serem reprodutíveis)
@@ -284,7 +285,7 @@ for (i in seq_len(nrow(cenarios))) {              # percorre os cenários
 }                                                 
 
 res <- do.call(rbind, lista_res)                  # empilha todos os cenários em um único data.frame
-res$rotulo <- factor(sprintf("%dx%d | theta = %s", res$nr, res$nc, format(res$theta0)))  # rótulo do cenário nos gráficos
+res$rotulo <- factor(sprintf("%dx%d | $\\theta$ = %s", res$nr, res$nc, format(res$theta0)))  # rótulo do cenário nos gráficos
 saveRDS(res, file.path(PASTA_SAIDA, "replicas.rds"))   # salva todas as réplicas (para reanalisar sem re-simular)
 
 # ============================ 5. TABELAS =====================================
@@ -319,11 +320,11 @@ print(format(tab_rej[tab_rej$delta != 0 & tab_rej$theta0 == THETA0_VEC[1], c("nr
 # ============================ 6. FIGURAS =====================================
 
 rot_teste <- c(LR = "RV", W = "Wald", SC = "Escore")                      # rótulos dos testes
-rot_tipo  <- c(ex = "Exata", pl = "PL naive", pla = "PL ajustada")        # rótulos do tipo de verossimilhança
+rot_tipo  <- c(ex = "L", pl = "PLI", pla = "PLA")        # rótulos do tipo de verossimilhança
 
 longo <- do.call(rbind, lapply(COLS_STAT, function(cn) {   # formato "longo": uma linha por réplica e por estatística
   p <- strsplit(cn, "_")[[1]]                     # separa, por exemplo, "W_pl" em "W" e "pl"
-  data.frame(rotulo = res$rotulo, n = res$nc, theta = paste("theta = ", res$theta0), delta = res$delta,        # cenário e delta
+  data.frame(rotulo = res$rotulo, n = res$nc, theta = res$theta0, delta = res$delta,        # cenário e delta
              teste = factor(rot_teste[[p[1]]], levels = rot_teste), # nome do teste (fator ordenado); [[ ]] evita vetor nomeado
              tipo  = factor(rot_tipo[[p[2]]], levels = rot_tipo),   # nome do tipo de verossimilhança (fator ordenado)
              stat  = res[[cn]])                   # valor da estatística
@@ -337,41 +338,39 @@ g1 <- ggplot(longo[longo$delta == 0 & longo$n == 4, ], aes(x = stat, colour = ti
   stat_function(fun = pchisq, args = list(df = 1), xlim = c(0, 8),        # CDF teórica qui-quadrado(1)...
                 colour = "black", linetype = "dashed", inherit.aes = FALSE) +   # ...tracejada em preto
   coord_cartesian(xlim = c(0, 8)) +               # foca no intervalo onde está a maior parte da massa
-  facet_grid(theta ~ teste) +                    # linhas = cenário (reticulado | theta0); colunas = teste
-  labs(x = "valor da estat\u00edstica", y = "F(x) emp\u00edrica",                   # rótulos dos eixos
-       colour = "Verossimilhan\u00e7a") + theme(legend.key.size = unit(0.2, "cm"), 
-       legend.text = element_text(size = 7), legend.title = element_text(size = 7))
+  facet_grid(theta ~ teste, labeller = label_bquote(rows = theta == . (theta))) +                    # linhas = cenário (reticulado | theta0); colunas = teste
+  labs(x = "Valor da estat\u00edstica", y = "F(x) emp\u00edrica",                   # rótulos dos eixos
+       colour = "Fun\u00e7\u00e3o") + theme(legend.key.size = unit(0.2, "cm"))
 
 g2 <- ggplot(longo[longo$delta == 0 & longo$n == 5, ], aes(x = stat, colour = tipo)) +   # apenas réplicas geradas sob H0
   stat_ecdf(geom = "step") +                      # função de distribuição empírica de cada estatística
   stat_function(fun = pchisq, args = list(df = 1), xlim = c(0, 8),        # CDF teórica qui-quadrado(1)...
                 colour = "black", linetype = "dashed", inherit.aes = FALSE) +   # ...tracejada em preto
   coord_cartesian(xlim = c(0, 8)) +               # foca no intervalo onde está a maior parte da massa
-  facet_grid(theta ~ teste) +                    # linhas = cenário (reticulado | theta0); colunas = teste
+  facet_grid(theta ~ teste, labeller = label_bquote(rows = theta == . (theta))) +                    # linhas = cenário (reticulado | theta0); colunas = teste
   labs(x = "Valor da estat\u00edstica", y = "F(x) emp\u00edrica",                   # rótulos dos eixos
-       colour = "Verossimilhan\u00e7a") + theme(legend.key.size = unit(0.2, "cm"), 
-      legend.text = element_text(size = 7), legend.title = element_text(size = 7))
+       colour = "Fun\u00e7\u00e3o") + theme(legend.key.size = unit(0.2, "cm"))
 
 ggsave(file.path(PASTA_SAIDA, "fig1_distribuicao_empirica_H0_n4.png"), g1, width = 9, height = 8, dpi = 150)  # salva
 ggsave(file.path(PASTA_SAIDA, "fig1_distribuicao_empirica_H0_n5.png"), g2, width = 9, height = 8, dpi = 150)  # salva
 
 # ---- Figura 2: estimativas de theta (EMV exato vs MPLE) quando theta verdadeiro = theta0 ----
 est <- rbind(                                     # junta as estimativas dos dois métodos
-  data.frame(rotulo = h0$rotulo, theta = h0$theta0, metodo = "EMV (exata)", est = h0$th_ex), 
-  data.frame(rotulo = h0$rotulo, theta = h0$theta0, metodo = "MPLE (PL)",   est = h0$th_pl))   
+  data.frame(rotulo = h0$rotulo, theta = h0$theta0, metodo = "EMV (L)", est = h0$th_ex), 
+  data.frame(rotulo = h0$rotulo, theta = h0$theta0, metodo = "EMPV (PL)",   est = h0$th_pl))   
 g3 <- ggplot(est, aes(x = est, colour = metodo)) +   # um boxplot por método
   geom_density(show.legend = TRUE) +      # boxplots das estimativas
   geom_vline(aes(xintercept = theta), linetype = "dashed") +  # linha tracejada no valor verdadeiro de theta
-  facet_wrap(~ rotulo, scales = "free_y") +       # um painel por cenário
-  labs(x = NULL, y = "estimativa de theta") +
-  theme(legend.key.size = unit(0.2, "cm"), legend.text = element_text(size = 7), legend.title = element_text(size = 7))
+  facet_wrap(~ rotulo, scales = "free_y", labeller = as_labeller(TeX, default = label_parsed)) +       # um painel por cenário
+  labs(y = NULL, x = TeX("$\\hat{\\theta} - \\theta$"), colour = "M\u00e9todo de  Estima\u00e7\u00e3o") +
+  theme(legend.key.size = unit(0.2, "cm"))
 
 ggsave(file.path(PASTA_SAIDA, "fig2_estimativas.png"), g3, width = 9, height = 6, dpi = 150)
 
 # ---- Figura 3: curvas de poder (taxa de rejeição vs theta verdadeiro) ----
 pod <- do.call(rbind, lapply(COLS_STAT, function(cn) {     # formato longo da tabela de taxas de rejeição
   p <- strsplit(cn, "_")[[1]]                     # separa o nome da estatística em teste e tipo
-  data.frame(n = tab_rej$nr, delta = tab_rej$delta, theta = paste("theta =", tab_rej$theta0),                                      # afastamento delta = theta verdadeiro - theta0
+  data.frame(n = tab_rej$nr, delta = tab_rej$delta, theta = tab_rej$theta0,                                      # afastamento delta = theta verdadeiro - theta0
              teste = factor(rot_teste[[p[1]]], levels = rot_teste),      # teste
              tipo  = factor(rot_tipo[[p[2]]], levels = rot_tipo),        # tipo de verossimilhança
              taxa  = tab_rej[[cn]])    # taxa de rejeição
@@ -380,15 +379,15 @@ g4 <- ggplot(pod[pod$n == 4,], aes(x = delta, y = taxa, colour = teste)) +      
   geom_line(position = position_dodge(width = 0.03)) + geom_point(size = 1, position = position_dodge(width = 0.03)) +            # linhas com pontos
   geom_hline(yintercept = ALFA, linetype = "dashed") +      # nível nominal
   geom_vline(xintercept = 0, linetype = "dotted") +             # delta = 0 corresponde a H0 verdadeira
-  facet_grid(theta ~ tipo) +                     # linhas = cenário; colunas = tipo de verossimilhança
-  labs(x = "Afastamento delta = theta verdadeiro - theta0", y = "taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
+  facet_grid(theta ~ tipo, labeller = label_bquote(rows = theta == . (theta))) +                     # linhas = cenário; colunas = tipo de verossimilhança
+  labs(x = TeX("$\\Delta"), y = "Taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
 
 g5 <- ggplot(pod[pod$n == 5,, drop=FALSE], aes(x = delta, y = taxa, colour = teste)) +        # curva de poder de cada teste (x = afastamento)
   geom_line(position = position_dodge(width = 0.03)) + geom_point(size = 1, position = position_dodge(width = 0.03)) +            # linhas com pontos
   geom_hline(yintercept = ALFA, linetype = "dashed") +      # nível nominal
   geom_vline(xintercept = 0, linetype = "dotted") +             # delta = 0 corresponde a H0 verdadeira
-  facet_grid(theta ~ tipo) +                     # linhas = cenário; colunas = tipo de verossimilhança
-  labs(x = "Afastamento", y = "taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
+  facet_grid(theta ~ tipo, labeller = label_bquote(rows = theta == . (theta))) +                     # linhas = cenário; colunas = tipo de verossimilhança
+  labs(x = TeX("$\\Delta"), y = "Taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
        
 ggsave(file.path(PASTA_SAIDA, "fig3_poder_n4.png"), g4, width = 9, height = 8, dpi = 150) 
 ggsave(file.path(PASTA_SAIDA, "fig3_poder_n5.png"), g5, width = 9, height = 8, dpi = 150) 
