@@ -362,7 +362,7 @@ g3 <- ggplot(est, aes(x = est, colour = metodo)) +   # um boxplot por método
   geom_density(show.legend = TRUE) +      # boxplots das estimativas
   geom_vline(aes(xintercept = theta), linetype = "dashed") +  # linha tracejada no valor verdadeiro de theta
   facet_wrap(~ rotulo, scales = "free_y", labeller = as_labeller(TeX, default = label_parsed)) +       # um painel por cenário
-  labs(y = NULL, x = TeX("$\\hat{\\theta} - \\theta$"), colour = "M\u00e9todo de  Estima\u00e7\u00e3o") +
+  labs(y = NULL, x = TeX("$\\hat{\\theta} - \\theta$"), colour = "M\u00e9todo") +
   theme(legend.key.size = unit(0.2, "cm"))
 
 ggsave(file.path(PASTA_SAIDA, "fig2_estimativas.png"), g3, width = 9, height = 6, dpi = 150)
