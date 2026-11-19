@@ -375,19 +375,19 @@ pod <- do.call(rbind, lapply(COLS_STAT, function(cn) {     # formato longo da ta
              tipo  = factor(rot_tipo[[p[2]]], levels = rot_tipo),        # tipo de verossimilhança
              taxa  = tab_rej[[cn]])    # taxa de rejeição
 }))                                               
-g4 <- ggplot(pod[pod$n == 4,], aes(x = delta, y = taxa, colour = teste)) +        # curva de poder de cada teste (x = afastamento)
+g4 <- ggplot(pod[pod$n == 4,], aes(x = delta, y = taxa, colour = tipo)) +        # curva de poder de cada teste (x = afastamento)
   geom_line(position = position_dodge(width = 0.03)) + geom_point(size = 1, position = position_dodge(width = 0.03)) +            # linhas com pontos
   geom_hline(yintercept = ALFA, linetype = "dashed") +      # nível nominal
   geom_vline(xintercept = 0, linetype = "dotted") +             # delta = 0 corresponde a H0 verdadeira
-  facet_grid(theta ~ tipo, labeller = label_bquote(rows = theta == . (theta))) +                     # linhas = cenário; colunas = tipo de verossimilhança
-  labs(x = TeX("$\\Delta"), y = "Taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
+  facet_grid(theta ~ teste, labeller = label_bquote(rows = theta == . (theta))) +                     # linhas = cenário; colunas = tipo de verossimilhança
+  labs(x = TeX("$\\Delta"), y = TeX("$\\beta(\\theta)"), colour = "Função")
 
-g5 <- ggplot(pod[pod$n == 5,, drop=FALSE], aes(x = delta, y = taxa, colour = teste)) +        # curva de poder de cada teste (x = afastamento)
+g5 <- ggplot(pod[pod$n == 5,, drop=FALSE], aes(x = delta, y = taxa, colour = tipo)) +        # curva de poder de cada teste (x = afastamento)
   geom_line(position = position_dodge(width = 0.03)) + geom_point(size = 1, position = position_dodge(width = 0.03)) +            # linhas com pontos
   geom_hline(yintercept = ALFA, linetype = "dashed") +      # nível nominal
   geom_vline(xintercept = 0, linetype = "dotted") +             # delta = 0 corresponde a H0 verdadeira
-  facet_grid(theta ~ tipo, labeller = label_bquote(rows = theta == . (theta))) +                     # linhas = cenário; colunas = tipo de verossimilhança
-  labs(x = TeX("$\\Delta"), y = "Taxa de rejei\u00e7\u00e3o de H0", colour = "Teste")
+  facet_grid(theta ~ teste, labeller = label_bquote(rows = theta == . (theta))) +                     # linhas = cenário; colunas = tipo de verossimilhança
+  labs(x = TeX("$\\Delta"), y = TeX("$\\beta(\\theta)"), colour = "Função")
        
 ggsave(file.path(PASTA_SAIDA, "fig3_poder_n4.png"), g4, width = 9, height = 8, dpi = 150) 
 ggsave(file.path(PASTA_SAIDA, "fig3_poder_n5.png"), g5, width = 9, height = 8, dpi = 150) 
